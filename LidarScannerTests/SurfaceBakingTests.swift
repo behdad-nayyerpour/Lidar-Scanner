@@ -67,6 +67,84 @@ final class SurfaceBakingTests: XCTestCase {
         XCTAssertGreaterThan(result.coverage, 0.5)
     }
 
+    func testUsesValidPhotoOutsideTheFirstPassViewLimit() throws {
+        let f = try fixture()
+        defer { try? FileManager.default.removeItem(at: f.0) }
+        let color = try Data(contentsOf: KeyframeArchive.colorURL(in: f.0, index: 1))
+        let validDepth = try Data(contentsOf: KeyframeArchive.depthURL(in: f.0, index: 1))
+        let missing = DepthImage(values: Array(repeating: 0, count: 128 * 128), width: 128, height: 128)
+        var frames: [StoredKeyframe] = []
+        for index in 1...49 {
+            var frame = f.2
+            frame.index = index
+            frames.append(frame)
+            try color.write(to: KeyframeArchive.colorURL(in: f.0, index: index), options: .atomic)
+            if index == 49 {
+                try validDepth.write(to: KeyframeArchive.depthURL(in: f.0, index: index), options: .atomic)
+            } else {
+                try KeyframeArchive.writeDepth(missing, confidence: Array(repeating: 0, count: 128 * 128),
+                                               to: KeyframeArchive.depthURL(in: f.0, index: index))
+            }
+        }
+        var settings = FusionSettings.fast
+        settings.textureSize = 256
+        let result = try XCTUnwrap(AtlasTexturer.texture(mesh: f.1, directory: f.0, frames: frames,
+                                                         settings: settings, signal: nil, progress: nil))
+        XCTAssertGreaterThan(result.coverage, 0.85)
+        let sample = try pixel(result.image, uv: uv(at: SIMD3<Float>(0, 0.3, -1.5), mesh: result.mesh))
+        XCTAssertEqual(sample.x, 0.5, accuracy: 0.06)
+        XCTAssertEqual(sample.y, (64 - 70 * 0.3 / 1.5) / 128, accuracy: 0.06)
+    }
+
+    func testUsesFifthViewWhereFourHigherScoredViewsAreOccluded() throws {
+        let blocked = try fixture(occludedStripe: true)
+        let clear = try fixture()
+        defer { try? FileManager.default.removeItem(at: blocked.0); try? FileManager.default.removeItem(at: clear.0) }
+        let photo = try Data(contentsOf: KeyframeArchive.colorURL(in: blocked.0, index: 1))
+        let blockedDepth = try Data(contentsOf: KeyframeArchive.depthURL(in: blocked.0, index: 1))
+        let clearDepth = try Data(contentsOf: KeyframeArchive.depthURL(in: clear.0, index: 1))
+        var frames: [StoredKeyframe] = []
+        for index in 1...5 {
+            var frame = blocked.2
+            frame.index = index
+            frame.blur = index == 5 ? 20 : 100
+            frames.append(frame)
+            try photo.write(to: KeyframeArchive.colorURL(in: blocked.0, index: index), options: .atomic)
+            try (index == 5 ? clearDepth : blockedDepth).write(to: KeyframeArchive.depthURL(in: blocked.0, index: index), options: .atomic)
+        }
+        var settings = FusionSettings.fast
+        settings.textureSize = 512
+        let result = try XCTUnwrap(AtlasTexturer.texture(mesh: blocked.1, directory: blocked.0, frames: frames,
+                                                         settings: settings, signal: nil, progress: nil))
+        let p = SIMD3<Float>(0, 0, -1.5)
+        let actual = try pixel(result.image, uv: uv(at: p, mesh: result.mesh))
+        XCTAssertEqual(actual.x, 0.5, accuracy: 0.05)
+        XCTAssertEqual(actual.y, 0.5, accuracy: 0.05)
+    }
+
+    func testTriangleCrossingImageIsConsideredWhenItsCornersAreOffscreen() throws {
+        let f = try fixture()
+        defer { try? FileManager.default.removeItem(at: f.0) }
+        let depth = DepthImage(values: Array(repeating: 1, count: 128 * 128), width: 128, height: 128)
+        try KeyframeArchive.writeDepth(depth, confidence: Array(repeating: 2, count: 128 * 128),
+                                       to: KeyframeArchive.depthURL(in: f.0, index: 1))
+        var mesh = ScanMesh()
+        mesh.positions = [SIMD3(-264.0 / 70, 264.0 / 70, -1),
+                          SIMD3(186.0 / 70, 264.0 / 70, -1),
+                          SIMD3(-264.0 / 70, -186.0 / 70, -1)]
+        mesh.indices = [0, 1, 2]
+        mesh.recomputeNormals()
+        var settings = FusionSettings.fast
+        settings.textureSize = 512
+        let result = try XCTUnwrap(AtlasTexturer.texture(mesh: mesh, directory: f.0, frames: [f.2],
+                                                         settings: settings, signal: nil, progress: nil))
+        XCTAssertGreaterThan(result.coverage, 0.001)
+        let world = SIMD3<Float>((5 - 64) / 70, -(5 - 64) / 70, -1)
+        let actual = try pixel(result.image, uv: uv(at: world, mesh: result.mesh))
+        XCTAssertLessThan(actual.x, 0.15)
+        XCTAssertLessThan(actual.y, 0.15)
+    }
+
     func testMeshVisibilityDepthIsPerspectiveCorrectOnObliqueTriangles() throws {
         let f = try fixture()
         defer { try? FileManager.default.removeItem(at: f.0) }

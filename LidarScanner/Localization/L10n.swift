@@ -80,7 +80,7 @@ enum L10n {
     static var colorCancel: String { tr("color.cancel", "Cancel color") }
     static var colorCancelled: String { tr("color.cancelled", "Coloring cancelled. The mesh is unchanged.") }
     static var colorFailed: String { tr("color.failed", "Color could not be added. The mesh is unchanged.") }
-    static var colorPartial: String { tr("color.partial", "Coloring stopped early. The mesh includes the color finished so far.") }
+    static var colorPartial: String { tr("color.partial", "Some surfaces could not be matched to a clear, depth-verified photo. Scan those areas again from more angles.") }
     static var colorUnavailable: String { tr("color.unavailable", "No camera frames were saved for this scan.") }
     static var colorBusy: String { tr("color.busy", "Another scan is already being colored.") }
     static var colorReady: String { tr("color.ready", "Ready to add color") }

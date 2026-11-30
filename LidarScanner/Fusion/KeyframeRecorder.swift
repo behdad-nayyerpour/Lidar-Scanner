@@ -4,7 +4,7 @@ import UIKit
 import simd
 
 /// Writes about one sharp keyframe a second while a scan is running.
-/// RGB stays at the sensor resolution (capped at 1920 on the long edge). Depth and confidence stay beside it.
+/// RGB stays at the sensor resolution (capped at 2560 on the long edge). Depth and confidence stay beside it.
 final class KeyframeRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "com.example.lidarscanner.keyframes", qos: .utility)
@@ -76,15 +76,17 @@ final class KeyframeRecorder: @unchecked Sendable {
         guard let colorCopy = PixelBufferCopy.copy(pixelBuffer) else { return }
         // Use depth synchronized with this RGB frame; temporal smoothing can trail camera motion.
         let depthSource = frame.sceneDepth ?? frame.smoothedSceneDepth
-        var depthImage = PixelSampler.depthImage(from: depthSource, maxDimension: 256, minConfidence: UInt8(clamping: minConfidence))
+        // Preserve sensor samples and their confidence in the archive. Range and
+        // confidence thresholds belong to reconstruction/texturing, where they
+        // can be changed without permanently destroying captured observations.
+        var depthImage = PixelSampler.depthImage(from: depthSource, maxDimension: 256, minConfidence: 0)
         var confidence = [UInt8]()
         if let depthImage, let map = depthSource?.confidenceMap {
             confidence = Self.copyConfidence(map, width: depthImage.width, height: depthImage.height, sourceWidth: CVPixelBufferGetWidth(depthSource?.depthMap ?? map), sourceHeight: CVPixelBufferGetHeight(depthSource?.depthMap ?? map))
         }
         if var depth = depthImage {
             for i in depth.values.indices {
-                let confidenceValue = i < confidence.count ? Int(confidence[i]) : 2
-                if !depth.values[i].isFinite || depth.values[i] > maxRange || confidenceValue < minConfidence {
+                if !depth.values[i].isFinite || depth.values[i] <= 0 {
                     depth.values[i] = 0
                 }
             }
@@ -115,7 +117,7 @@ final class KeyframeRecorder: @unchecked Sendable {
                 self.pending -= 1
                 self.lock.unlock()
             }
-            guard let image = PixelSampler.rgbaImage(from: colorCopy, maxDimension: 1920, imageResolution: resolution) else { return }
+            guard let image = PixelSampler.rgbaImage(from: colorCopy, maxDimension: 2560, imageResolution: resolution) else { return }
             guard let jpeg = KeyframeArchive.jpegData(image, quality: 0.92) else { return }
             do {
                 let colorURL = KeyframeArchive.colorURL(in: folder, index: index)

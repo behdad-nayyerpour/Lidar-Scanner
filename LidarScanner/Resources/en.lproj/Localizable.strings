@@ -70,7 +70,7 @@
 "color.cancel" = "Cancel color";
 "color.cancelled" = "Coloring cancelled. The mesh is unchanged.";
 "color.failed" = "Color could not be added. The mesh is unchanged.";
-"color.partial" = "Coloring stopped early. The mesh includes the color finished so far.";
+"color.partial" = "Some surfaces could not be matched to a clear, depth-verified photo. Scan those areas again from more angles.";
 "color.unavailable" = "No camera frames were saved for this scan.";
 "color.busy" = "Another scan is already being colored.";
 "color.ready" = "Ready to add color";

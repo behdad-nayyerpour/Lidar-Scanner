@@ -29,7 +29,7 @@ struct FusionSettings: Codable, Equatable {
         minConfidence: 2,
         smoothIterations: 1,
         targetTriangles: 120_000,
-        textureSize: 2048,
+        textureSize: 4096,
         fuse: false
     )
 
