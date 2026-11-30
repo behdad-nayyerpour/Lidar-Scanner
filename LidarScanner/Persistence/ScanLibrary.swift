@@ -309,7 +309,9 @@ final class ScanLibrary: ObservableObject {
             colorNotice = L10n.colorUnavailable
             return
         }
-        startRefinement(id: id, settings: .fast)
+        var settings = FusionSettings.fast
+        settings.maxRange = 5
+        startRefinement(id: id, settings: settings)
     }
 
     func startRefinement(id: UUID, settings: FusionSettings) {
